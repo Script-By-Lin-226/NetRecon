@@ -1,49 +1,224 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=VT323&display=swap');
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  /* Classic Hacker Palette */
+  --bg-primary: #000000;
+  --bg-secondary: #050505;
+  --bg-tertiary: #0a0a0a;
+  
+  --text-primary: #00ff00; /* Pure Neon Green */
+  --text-secondary: #00cc00;
+  --text-tertiary: #008800;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+  --accent-primary: #00ff00;
+  --accent-hover: #33ff33;
+  --accent-glow: rgba(0, 255, 0, 0.4);
 
-html {
-  height: 100%;
+  --danger: #ff003c;
+  --danger-hover: #ff3366;
+  --danger-glow: rgba(255, 0, 60, 0.4);
+
+  --success: #00ff00;
+  --warning: #ffcc00;
+  
+  --border-color: #004400;
+  --glass-bg: rgba(0, 20, 0, 0.2);
+  --glass-border: #00ff00;
+
+  /* Sharp edges for hacker feel */
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
 }
 
 html,
 body {
   max-width: 100vw;
   overflow-x: hidden;
-}
-
-body {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  /* Use monospace by default for the hacking feel */
+  font-family: 'JetBrains Mono', 'Courier New', Courier, monospace; 
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  /* subtle CRT scanline effect */
+  background-image: linear-gradient(rgba(0, 255, 0, 0.03) 1px, transparent 1px);
+  background-size: 100% 3px;
 }
 
 * {
   box-sizing: border-box;
-  padding: 0;
-  margin: 0;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
+::selection {
+  background: var(--text-primary);
+  color: var(--bg-primary);
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
+/* Utilities */
+.glass-panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  position: relative;
+}
+.glass-panel::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  border: 1px solid var(--glass-border);
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.text-gradient {
+  /* Fallback for gradient class, just glowing text instead */
+  color: var(--text-primary);
+  text-shadow: 0 0 5px var(--accent-glow), 0 0 10px var(--accent-glow);
+}
+
+/* Base Components */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  transition: all 0.1s;
+  cursor: pointer;
+  border: 1px solid transparent;
+  gap: 0.5rem;
+  font-family: inherit;
+  border-radius: var(--radius-md);
+}
+
+.btn-primary {
+  background: transparent;
+  color: var(--accent-primary);
+  border: 1px solid var(--accent-primary);
+  box-shadow: 0 0 5px var(--accent-glow) inset;
+}
+
+.btn-primary:hover {
+  background: var(--accent-primary);
+  color: var(--bg-primary);
+  box-shadow: 0 0 15px var(--accent-glow);
+}
+
+.btn-danger {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  box-shadow: 0 0 5px var(--danger-glow) inset;
+}
+
+.btn-danger:hover {
+  background: var(--danger);
+  color: var(--bg-primary);
+  box-shadow: 0 0 15px var(--danger-glow);
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.btn-secondary:hover {
+  border-color: var(--text-primary);
+  color: var(--text-primary);
+  box-shadow: 0 0 5px var(--accent-glow) inset;
+}
+
+.input {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background: #001100;
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  font-family: 'JetBrains Mono', monospace;
+  border-radius: var(--radius-md);
+  transition: all 0.1s;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 8px var(--accent-glow);
+  background: #000;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+/* Animations */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+@keyframes pulseGlow {
+  0% { box-shadow: 0 0 0 0px var(--accent-glow); }
+  70% { box-shadow: 0 0 0 6px rgba(0, 255, 0, 0); }
+  100% { box-shadow: 0 0 0 0px rgba(0, 255, 0, 0); }
+}
+
+.badge-active {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  background-color: var(--accent-primary);
+  border-radius: 0; /* Square badge for hacker theme */
+  animation: pulseGlow 1.5s infinite;
+}
+
+/* Scan terminal */
+.terminal {
+  background: #000500;
+  color: var(--text-primary);
+  font-family: 'JetBrains Mono', monospace;
+  padding: 1.5rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  border: 1px solid var(--border-color);
+  margin-top: 1rem;
+  max-height: 400px;
+  overflow-y: auto;
+  position: relative;
+}
+
+.terminal::after {
+  content: '█';
+  display: inline-block;
+  animation: blink 1s step-end infinite;
+  margin-left: 4px;
+}
+
+/* Custom Scrollbar for Hacker Theme */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #001100;
+  border-left: 1px solid var(--border-color);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-tertiary);
 }
