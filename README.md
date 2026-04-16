@@ -10,6 +10,8 @@ A powerful, web-based Network Reconnaissance and Offensive Security dashboard bu
 
 NET_RECON_PRO provides a centralized, terminal-inspired interface to execute professional networking and security tools. It streams real-time stdout from system-level utilities directly to your browser using Server-Sent Events (SSE).
 
+**For detailed operation instructions and examples, see [GuideLine.md](./GuideLine.md).**
+
 ## ✨ Key Features
 
 ### 📡 Network Monitoring

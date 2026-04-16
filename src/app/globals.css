@@ -171,7 +171,32 @@ body {
 .container {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 2rem;
+  padding: 1rem;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 0.5rem;
+  }
+  .main-layout {
+    flex-direction: column !important;
+  }
+  .sidebar {
+    width: 100% !important;
+    flex-direction: row !important;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+  }
+  .sidebar .btn {
+    white-space: nowrap;
+    font-size: 0.75rem;
+    padding: 0.4rem 0.8rem;
+  }
+
+  .responsive-grid {
+    grid-template-columns: 1fr !important;
+    gap: 1rem !important;
+  }
 }
 
 /* Animations */

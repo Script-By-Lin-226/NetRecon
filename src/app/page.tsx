@@ -22,9 +22,9 @@ export default function App() {
         </div>
       </header>
 
-      <div style={{ display: 'flex', gap: '1.5rem', flex: 1 }}>
+      <div className="main-layout" style={{ display: 'flex', gap: '1.5rem', flex: 1 }}>
         {/* Sidebar */}
-        <div style={{ width: '240px', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <div className="sidebar" style={{ width: '240px', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           <button 
             className={`btn ${activeTab === 'dashboard' ? 'btn-primary' : 'btn-secondary'}`}
             style={{ justifyContent: 'flex-start' }}
@@ -159,7 +159,7 @@ function DashboardView() {
 
       <div style={{ flex: 1, minHeight: '300px', display: 'flex', flexDirection: 'column' }}>
         <h3 style={{ marginBottom: '1rem', fontSize: '1.1rem', textTransform: 'uppercase' }}>LIVE_TX_RX_METRICS (KB/s)</h3>
-        <div className="glass-panel" style={{ flex: 1, padding: '1rem' }}>
+        <div className="glass-panel" style={{ flex: 1, padding: '1rem', minHeight: '300px' }}>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data}>
               <CartesianGrid strokeDasharray="3 3" stroke="#003300" />
@@ -696,7 +696,7 @@ function ExploitationLab() {
         {exploitMode === 'mitm' ? (
           <div>
             <h3 style={{ fontSize: '0.9rem', color: 'var(--danger)', marginBottom: '1.25rem', letterSpacing: '1px' }}>CONFIGURE_MITM_VECTORS</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '1.5rem' }}>
+            <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '1.5rem' }}>
               <div>
                 <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>VICTIM_IP_TARGET</label>
                 <input type="text" className="input" style={{ borderColor: 'rgba(255,0,0,0.3)' }} value={mitmTarget} onChange={(e) => setMitmTarget(e.target.value)} placeholder="0.0.0.0" />
@@ -717,7 +717,7 @@ function ExploitationLab() {
         ) : exploitMode === 'bruteforce' ? (
           <div>
             <h3 style={{ fontSize: '0.9rem', color: 'var(--danger)', marginBottom: '1.25rem', letterSpacing: '1px' }}>CONFIGURE_DICTIONARY_VECTORS</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 1fr) 150px 150px', gap: '1.5rem' }}>
+            <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 1fr) 150px 150px', gap: '1.5rem' }}>
               <div>
                 <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>REMOTE_HOST</label>
                 <input type="text" className="input" value={bruteTarget} onChange={(e) => setBruteTarget(e.target.value)} placeholder="192.168.1.x" />
@@ -741,7 +741,7 @@ function ExploitationLab() {
         ) : (
           <div>
             <h3 style={{ fontSize: '0.9rem', color: 'var(--danger)', marginBottom: '1.25rem', letterSpacing: '1px' }}>CONFIGURE_FLOOD_PARAMETERS</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 1fr) 100px 150px', gap: '1.5rem' }}>
+            <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 1fr) 100px 150px', gap: '1.5rem' }}>
               <div>
                 <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>TARGET_HOST_IP</label>
                 <input type="text" className="input" value={dosTarget} onChange={(e) => setDosTarget(e.target.value)} placeholder="0.0.0.0" />
