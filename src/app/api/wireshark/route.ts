@@ -6,6 +6,17 @@ export async function POST(req: Request) {
   try {
     const { interfaceName, filter, count } = await req.json();
 
+    // Basic validation to prevent command injection
+    const ifaceRegex = /^[a-zA-Z0-9.\-_]+$/;
+    if (interfaceName && !ifaceRegex.test(interfaceName)) {
+      return NextResponse.json({ error: 'Invalid interface format' }, { status: 400 });
+    }
+
+    // BPF filters can be complex, but we can at least block dangerous characters
+    if (filter && /[;&|`$<>!]/.test(filter)) {
+      return NextResponse.json({ error: 'Invalid filter format (special characters not allowed)' }, { status: 400 });
+    }
+
     const encoder = new TextEncoder();
     
     const stream = new ReadableStream({

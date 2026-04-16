@@ -10,6 +10,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Target is required' }, { status: 400 });
     }
 
+    // Basic validation to prevent command injection
+    const isValidTarget = /^[a-zA-Z0-9.\-/]+$/.test(target);
+    if (!isValidTarget) {
+      return NextResponse.json({ error: 'Invalid target format' }, { status: 400 });
+    }
+
+    if (port && !/^[0-9]+$/.test(port)) {
+      return NextResponse.json({ error: 'Invalid port format' }, { status: 400 });
+    }
+
     const encoder = new TextEncoder();
     
     const stream = new ReadableStream({

@@ -10,6 +10,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Target, Protocol, and Username are required' }, { status: 400 });
     }
 
+    // Basic validation to prevent command injection
+    const safeRegex = /^[a-zA-Z0-9.-]+$/;
+    if (!safeRegex.test(target) || !safeRegex.test(protocol) || !safeRegex.test(username)) {
+      return NextResponse.json({ error: 'Invalid input format' }, { status: 400 });
+    }
+
     const encoder = new TextEncoder();
     
     const stream = new ReadableStream({

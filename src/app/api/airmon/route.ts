@@ -12,6 +12,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Action is required' }, { status: 400 });
     }
 
+    // Basic validation to prevent command injection
+    const ifaceRegex = /^[a-zA-Z0-9.\-_]+$/;
+    const macRegex = /^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$/;
+    
+    if (interfaceName && !ifaceRegex.test(interfaceName)) {
+      return NextResponse.json({ error: 'Invalid interface format' }, { status: 400 });
+    }
+    if (targetBssid && !macRegex.test(targetBssid)) {
+      return NextResponse.json({ error: 'Invalid BSSID format' }, { status: 400 });
+    }
+    if (clientMac && !macRegex.test(clientMac)) {
+      return NextResponse.json({ error: 'Invalid Client MAC format' }, { status: 400 });
+    }
+
     const encoder = new TextEncoder();
     
     const stream = new ReadableStream({

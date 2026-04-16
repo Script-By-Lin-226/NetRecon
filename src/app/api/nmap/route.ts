@@ -12,9 +12,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Target is required' }, { status: 400 });
     }
 
-    // Basic validation to prevent command injection
-    // Allow basic domains and IP addresses (IPv4 and IPv6-ish)
-    const isValidTarget = /^[a-zA-Z0-9.-]+$/.test(target);
+    // Allow basic domains, IP addresses, and CIDR notation
+    const isValidTarget = /^[a-zA-Z0-9.\-/]+$/.test(target);
     if (!isValidTarget) {
       return NextResponse.json({ error: 'Invalid target format' }, { status: 400 });
     }

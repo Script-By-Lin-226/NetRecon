@@ -10,6 +10,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Target, Gateway, and Interface are required' }, { status: 400 });
     }
 
+    // Basic validation to prevent command injection
+    const safeRegex = /^[a-zA-Z0-9.-]+$/;
+    const ifaceRegex = /^[a-zA-Z0-9.\-_]+$/;
+    if (!safeRegex.test(target) || !safeRegex.test(gateway) || !ifaceRegex.test(interfaceName)) {
+      return NextResponse.json({ error: 'Invalid input format' }, { status: 400 });
+    }
+
     const encoder = new TextEncoder();
     
     const stream = new ReadableStream({

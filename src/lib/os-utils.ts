@@ -1,4 +1,5 @@
 import os from 'os';
+import fs from 'fs';
 
 export type OSPlatform = 'windows' | 'macos' | 'linux';
 
@@ -18,7 +19,7 @@ export function getCommand(cmd: string, args: string[]): { cmd: string; args: st
 
   // Basic command mappings
   let finalCmd = cmd;
-  let finalArgs = [...args];
+  const finalArgs = [...args];
 
   if (cmd === 'ping') {
     if (osType === 'windows') {
@@ -30,6 +31,29 @@ export function getCommand(cmd: string, args: string[]): { cmd: string; args: st
     }
   } else if (cmd === 'traceroute' && osType === 'windows') {
     finalCmd = 'tracert';
+  } else if (cmd === 'nmap' && osType === 'windows') {
+    // Try to find nmap in common installation paths if it's not in PATH
+    const commonPaths = [
+      'C:\\Program Files (x86)\\Nmap\\nmap.exe',
+      'C:\\Program Files\\Nmap\\nmap.exe'
+    ];
+    for (const p of commonPaths) {
+      if (fs.existsSync(p)) {
+        finalCmd = p;
+        break;
+      }
+    }
+  } else if (cmd === 'tshark' && osType === 'windows') {
+    const commonPaths = [
+      'C:\\Program Files\\Wireshark\\tshark.exe',
+      'C:\\Program Files (x86)\\Wireshark\\tshark.exe'
+    ];
+    for (const p of commonPaths) {
+      if (fs.existsSync(p)) {
+        finalCmd = p;
+        break;
+      }
+    }
   }
 
   // Handle sudo
@@ -50,7 +74,12 @@ export function getCommand(cmd: string, args: string[]): { cmd: string; args: st
 
 export function getShellPrompt(): string {
   const osType = getOS();
-  const username = os.userInfo().username || 'user';
+  let username = 'user';
+  try {
+    username = os.userInfo().username || 'user';
+  } catch (e) {
+    // userInfo can throw on some systems/environments
+  }
   const hostname = os.hostname() || 'recon';
   
   if (osType === 'windows') {
@@ -58,5 +87,5 @@ export function getShellPrompt(): string {
   } else if (osType === 'macos') {
     return `${username}@${hostname} %`;
   }
-  return `root@${hostname}:~#`;
+  return `${username === 'root' ? 'root' : username}@${hostname}:~${username === 'root' ? '#' : '$'}`;
 }
