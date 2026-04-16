@@ -5,7 +5,7 @@ import { Activity, ShieldAlert, Wifi, TerminalSquare, Power, Settings2, Play, Re
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'tools' | 'discovery' | 'nmap' | 'wifi'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'tools' | 'discovery' | 'nmap' | 'wifi' | 'wireshark' | 'exploit'>('dashboard');
   
   return (
     <div className="container" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -51,7 +51,7 @@ export default function App() {
             style={{ justifyContent: 'flex-start' }}
             onClick={() => setActiveTab('nmap')}
           >
-            <TerminalSquare size={18} /> ./NMAP_SCANNER
+            <TerminalSquare size={18} /> ./PORT_SCANNER
           </button>
           <button 
             className={`btn ${activeTab === 'wifi' ? 'btn-primary' : 'btn-secondary'}`}
@@ -60,16 +60,33 @@ export default function App() {
           >
             <Wifi size={18} /> ./WIFI_SCANNER
           </button>
+          <button 
+            className={`btn ${activeTab === 'wireshark' ? 'btn-primary' : 'btn-secondary'}`}
+            style={{ justifyContent: 'flex-start' }}
+            onClick={() => setActiveTab('wireshark')}
+          >
+            <Activity size={18} /> ./PKT_MONITOR
+          </button>
+          <div style={{ margin: '0.5rem 0', height: '1px', background: 'var(--border-color)' }}></div>
+          <button 
+            className={`btn ${activeTab === 'exploit' ? 'btn-primary' : 'btn-secondary'}`}
+            style={{ justifyContent: 'flex-start', color: 'var(--danger)', borderColor: activeTab === 'exploit' ? 'var(--danger)' : 'var(--border-color)' }}
+            onClick={() => setActiveTab('exploit')}
+          >
+            <ShieldAlert size={18} /> ./EXPLOIT_LAB
+          </button>
         </div>
 
         {/* Main Content Area */}
-        <div className="glass-panel" style={{ flex: 1, padding: '2rem', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          {activeTab === 'dashboard' && <DashboardView />}
-          {activeTab === 'tools' && <NetworkTools />}
-          {activeTab === 'discovery' && <DiscoveryScanner />}
-          {activeTab === 'nmap' && <NmapScanner />}
-          {activeTab === 'wifi' && <WifiMonitor />}
-        </div>
+          <div style={{ flex: 1, padding: '2rem', display: 'flex', flexDirection: 'column', overflow: 'auto', position: 'relative' }}>
+             {activeTab === 'dashboard' && <DashboardView />}
+             {activeTab === 'tools' && <NetworkTools />}
+             {activeTab === 'discovery' && <DiscoveryScanner />}
+             {activeTab === 'nmap' && <NmapScanner />}
+             {activeTab === 'wifi' && <WifiMonitor />}
+             {activeTab === 'wireshark' && <WiresharkMonitor />}
+             {activeTab === 'exploit' && <ExploitationLab />}
+          </div>
       </div>
     </div>
   );
@@ -258,18 +275,22 @@ function DiscoveryScanner() {
   const [interfaceName, setInterfaceName] = useState('');
   const [output, setOutput] = useState('');
   const [scanning, setScanning] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const terminalRef = useRef<HTMLDivElement>(null);
 
   const startScan = async () => {
     if (!subnet) return;
     setScanning(true);
     setOutput('');
+    
+    abortControllerRef.current = new AbortController();
 
     try {
       const response = await fetch('/api/discovery', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subnet, interfaceName }),
+        signal: abortControllerRef.current.signal
       });
 
       if (!response.body) throw new Error('No readable stream');
@@ -283,10 +304,16 @@ function DiscoveryScanner() {
         setOutput((prev) => prev + decoder.decode(value));
         if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
       }
-    } catch (err: any) {
-      setOutput(`Error: ${err.message}`);
     } finally {
       setScanning(false);
+      abortControllerRef.current = null;
+    }
+  };
+
+  const stopScan = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      setOutput(prev => prev + '\n[SYSTEM] Execution halted by user.\n');
     }
   };
 
@@ -304,10 +331,15 @@ function DiscoveryScanner() {
             <input type="text" className="input" value={interfaceName} onChange={(e) => setInterfaceName(e.target.value)} placeholder="eth0" />
           </div>
           <div>
-            <button className="btn btn-primary" onClick={startScan} disabled={scanning}>
-              {scanning ? <RefreshCw className="badge-active" size={18} /> : <Search size={18} />} 
-              {scanning ? 'SWEEPING...' : 'INIT_SWEEP'}
-            </button>
+            {scanning ? (
+              <button className="btn btn-danger" onClick={stopScan}>
+                <XCircle size={18} /> STOP_SWEEP
+              </button>
+            ) : (
+              <button className="btn btn-primary" onClick={startScan}>
+                <Search size={18} /> INIT_SWEEP
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -374,6 +406,7 @@ function NmapScanner() {
               <option value="quick">Quick Scan (-F)</option>
               <option value="detailed">Detailed (-A)</option>
               <option value="ping">Ping Sweep (-sn)</option>
+              <option value="vuln">VULN_SCAN (NSE Scripts)</option>
             </select>
           </div>
           <div>
@@ -397,6 +430,8 @@ function NmapScanner() {
 // ==============
 function WifiMonitor() {
   const [interfaceName, setInterfaceName] = useState('wlan0');
+  const [targetBssid, setTargetBssid] = useState('');
+  const [clientMac, setClientMac] = useState('');
   const [output, setOutput] = useState('');
   const [running, setRunning] = useState(false);
   const terminalRef = useRef<HTMLDivElement>(null);
@@ -407,7 +442,7 @@ function WifiMonitor() {
       const response = await fetch('/api/airmon', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, interfaceName }),
+        body: JSON.stringify({ action, interfaceName, targetBssid, clientMac }),
       });
 
       if (!response.body) throw new Error('No stream');
@@ -457,10 +492,298 @@ function WifiMonitor() {
             </button>
           </div>
         </div>
+
+        <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem' }}>
+          <h3 style={{ fontSize: '0.9rem', color: 'var(--danger)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <ShieldAlert size={16} /> OFFENSIVE_WIFI_OPS
+          </h3>
+          <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div style={{ flex: 1 }}>
+              <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem' }}>Target BSSID (Base Station)</label>
+              <input type="text" className="input" style={{ borderColor: 'rgba(255,0,0,0.2)' }} value={targetBssid} onChange={(e) => setTargetBssid(e.target.value)} placeholder="AA:BB:CC:DD:EE:FF" />
+            </div>
+            <div style={{ flex: 1 }}>
+              <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem' }}>Client MAC (Optional)</label>
+              <input type="text" className="input" style={{ borderColor: 'rgba(255,0,0,0.2)' }} value={clientMac} onChange={(e) => setClientMac(e.target.value)} placeholder="00:11:22:33:44:55" />
+            </div>
+            <button className="btn btn-danger" onClick={() => runAirmon('deauth')} disabled={running}>
+              <XCircle size={18} /> DEAUTH_ATTACK
+            </button>
+          </div>
+        </div>
       </div>
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
         <h3 style={{ fontSize: '1.1rem' }}>Terminal Output</h3>
         <div className="terminal" ref={terminalRef} style={{ flex: 1, minHeight: '300px' }}>{output || 'Ready for instruction...'}</div>
+      </div>
+    </div>
+  );
+}
+
+// ==============
+// Wireshark Monitor (TShark)
+// ==============
+function WiresharkMonitor() {
+  const [interfaceName, setInterfaceName] = useState('eth0');
+  const [filter, setFilter] = useState('tcp port 80 or icmp');
+  const [output, setOutput] = useState('');
+  const [running, setRunning] = useState(false);
+  const terminalRef = useRef<HTMLDivElement>(null);
+
+  const startMonitor = async () => {
+    setRunning(true);
+    setOutput('');
+    try {
+      const response = await fetch('/api/wireshark', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ interfaceName, filter }),
+      });
+
+      if (!response.body) throw new Error('No stream');
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        setOutput((prev) => prev + decoder.decode(value));
+        if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+      }
+    } catch (err: any) {
+      setOutput((prev) => prev + `\nError: ${err.message}`);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>root@recon:~# wireshark_monitor</h2>
+      <div className="glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
+        <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div style={{ width: '150px' }}>
+            <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.875rem' }}>Interface</label>
+            <input type="text" className="input" value={interfaceName} onChange={(e) => setInterfaceName(e.target.value)} />
+          </div>
+          <div style={{ flex: 1, minWidth: '200px' }}>
+            <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.875rem' }}>BPF Filter (e.g. tcp, udp, icmp)</label>
+            <input type="text" className="input" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="ip host 1.1.1.1" />
+          </div>
+          <div>
+            <button className="btn btn-primary" onClick={startMonitor} disabled={running}>
+              {running ? <RefreshCw className="badge-active" size={18} /> : <Activity size={18} />} 
+              {running ? 'SNIFFING...' : 'START_CAPTURE'}
+            </button>
+          </div>
+        </div>
+      </div>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <h3 style={{ fontSize: '1.1rem' }}>Live Packet Stream</h3>
+        <div className="terminal" ref={terminalRef} style={{ flex: 1, minHeight: '300px' }}>{output || 'Ready to intercept packets...'}</div>
+      </div>
+    </div>
+  );
+}
+
+// ==============
+// Exploitation Lab (MITM & Bruteforce)
+// ==============
+function ExploitationLab() {
+  const [exploitMode, setExploitMode] = useState<'mitm' | 'bruteforce' | 'dos'>('mitm');
+  const [output, setOutput] = useState('');
+  const [running, setRunning] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const terminalRef = useRef<HTMLDivElement>(null);
+
+  // MITM State
+  const [mitmTarget, setMitmTarget] = useState('');
+  const [mitmGateway, setMitmGateway] = useState('');
+  const [mitmIface, setMitmIface] = useState('eth0');
+
+  // Brute State
+  const [bruteTarget, setBruteTarget] = useState('');
+  const [bruteProto, setBruteProto] = useState('ssh');
+  const [bruteUser, setBruteUser] = useState('root');
+  const [bruteWordlist, setBruteWordlist] = useState('');
+
+  // DoS State
+  const [dosTarget, setDosTarget] = useState('');
+  const [dosPort, setDosPort] = useState('80');
+  const [dosMode, setDosMode] = useState('syn');
+
+  const executeExploit = async () => {
+    setRunning(true);
+    setOutput(`[SYSTEM] Initializing ${exploitMode.toUpperCase()} module...\n`);
+    
+    abortControllerRef.current = new AbortController();
+
+    const endpoint = exploitMode === 'mitm' ? '/api/mitm' : (exploitMode === 'bruteforce' ? '/api/bruteforce' : '/api/dos');
+    const body = exploitMode === 'mitm' 
+      ? { target: mitmTarget, gateway: mitmGateway, interfaceName: mitmIface }
+      : exploitMode === 'bruteforce'
+      ? { target: bruteTarget, protocol: bruteProto, username: bruteUser, wordlist: bruteWordlist }
+      : { target: dosTarget, port: dosPort, mode: dosMode };
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: abortControllerRef.current.signal
+      });
+
+      if (!response.body) throw new Error('No stream');
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        setOutput((prev) => prev + decoder.decode(value));
+        if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+      }
+    } finally {
+      setRunning(false);
+      abortControllerRef.current = null;
+    }
+  };
+
+  const stopExploit = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      setOutput(prev => prev + '\n[SYSTEM] MISSION_ABORTED_BY_OPERATOR.\n');
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: '1.5rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--danger)', paddingBottom: '1rem' }}>
+        <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', textTransform: 'uppercase', color: 'var(--danger)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <ShieldAlert size={28} /> EXPLOITATION_LAB // OFFENSIVE_OPS
+        </h2>
+        <div className="badge-active" style={{ background: 'var(--danger)', width: 'auto', padding: '0.25rem 0.75rem', height: 'auto', fontSize: '0.75rem' }}>
+          MISSION_READY
+        </div>
+      </div>
+      
+      <div style={{ display: 'flex', gap: '1rem' }}>
+        <button 
+          className={`btn ${exploitMode === 'mitm' ? 'btn-danger' : 'btn-secondary'}`} 
+          onClick={() => setExploitMode('mitm')}
+          style={{ flex: 1, height: '3rem' }}
+        >
+          <Compass size={18} /> ./ARP_SPOOF
+        </button>
+        <button 
+          className={`btn ${exploitMode === 'bruteforce' ? 'btn-danger' : 'btn-secondary'}`} 
+          onClick={() => setExploitMode('bruteforce')}
+          style={{ flex: 1, height: '3rem' }}
+        >
+          <Power size={18} /> ./HYDRA_BRUTE
+        </button>
+        <button 
+          className={`btn ${exploitMode === 'dos' ? 'btn-danger' : 'btn-secondary'}`} 
+          onClick={() => setExploitMode('dos')}
+          style={{ flex: 1, height: '3rem' }}
+        >
+          <Wifi size={18} /> ./FLOOD_ATTACK
+        </button>
+      </div>
+
+      <div className="glass-panel" style={{ padding: '2rem', border: '1px solid var(--danger-glow)', background: 'linear-gradient(135deg, #050000, #0f0505)' }}>
+        {exploitMode === 'mitm' ? (
+          <div>
+            <h3 style={{ fontSize: '0.9rem', color: 'var(--danger)', marginBottom: '1.25rem', letterSpacing: '1px' }}>CONFIGURE_MITM_VECTORS</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '1.5rem' }}>
+              <div>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>VICTIM_IP_TARGET</label>
+                <input type="text" className="input" style={{ borderColor: 'rgba(255,0,0,0.3)' }} value={mitmTarget} onChange={(e) => setMitmTarget(e.target.value)} placeholder="0.0.0.0" />
+              </div>
+              <div>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>GATEWAY_IP_SOURCE</label>
+                <input type="text" className="input" style={{ borderColor: 'rgba(255,0,0,0.3)' }} value={mitmGateway} onChange={(e) => setMitmGateway(e.target.value)} placeholder="192.168.1.1" />
+              </div>
+              <div style={{ width: '120px' }}>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>NET_IFACE</label>
+                <input type="text" className="input" value={mitmIface} onChange={(e) => setMitmIface(e.target.value)} />
+              </div>
+            </div>
+            <p style={{ marginTop: '1rem', fontSize: '0.75rem', color: 'var(--danger)', opacity: 0.8 }}>
+              [WARNING] ARP Poisoning will reroute victim traffic through this node. Ensure IP Forwarding is active.
+            </p>
+          </div>
+        ) : exploitMode === 'bruteforce' ? (
+          <div>
+            <h3 style={{ fontSize: '0.9rem', color: 'var(--danger)', marginBottom: '1.25rem', letterSpacing: '1px' }}>CONFIGURE_DICTIONARY_VECTORS</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 1fr) 150px 150px', gap: '1.5rem' }}>
+              <div>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>REMOTE_HOST</label>
+                <input type="text" className="input" value={bruteTarget} onChange={(e) => setBruteTarget(e.target.value)} placeholder="192.168.1.x" />
+              </div>
+              <div>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>SERVICE_PROTO</label>
+                <select className="input" value={bruteProto} onChange={(e) => setBruteProto(e.target.value)}>
+                  <option value="ssh">SSH</option>
+                  <option value="ftp">FTP</option>
+                  <option value="http-get">HTTP-GET</option>
+                  <option value="telnet">Telnet</option>
+                  <option value="mysql">MySQL</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>TARGET_USER</label>
+                <input type="text" className="input" value={bruteUser} onChange={(e) => setBruteUser(e.target.value)} />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <h3 style={{ fontSize: '0.9rem', color: 'var(--danger)', marginBottom: '1.25rem', letterSpacing: '1px' }}>CONFIGURE_FLOOD_PARAMETERS</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 1fr) 100px 150px', gap: '1.5rem' }}>
+              <div>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>TARGET_HOST_IP</label>
+                <input type="text" className="input" value={dosTarget} onChange={(e) => setDosTarget(e.target.value)} placeholder="0.0.0.0" />
+              </div>
+              <div>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>TARGET_PORT</label>
+                <input type="text" className="input" value={dosPort} onChange={(e) => setDosPort(e.target.value)} placeholder="80" />
+              </div>
+              <div>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>FLOOD_MODE</label>
+                <select className="input" value={dosMode} onChange={(e) => setDosMode(e.target.value)}>
+                  <option value="syn">SYN Flood</option>
+                  <option value="udp">UDP Flood</option>
+                  <option value="icmp">ICMP (Ping) Flood</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+        
+        <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+           <span style={{ fontSize: '0.7rem', color: '#555', fontFamily: 'JetBrains Mono' }}>SYS_UID: 0 // KALI_ENV: LOADED</span>
+           {running ? (
+             <button className="btn btn-danger" onClick={stopExploit} style={{ padding: '0.75rem 2rem' }}>
+                <XCircle size={18} /> ABORT_MISSION
+              </button>
+           ) : (
+             <button className="btn btn-danger" onClick={executeExploit} style={{ padding: '0.75rem 2rem' }}>
+                <ShieldAlert size={18} /> EXECUTE_MISSION
+              </button>
+           )}
+        </div>
+      </div>
+
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.5rem' }}>
+          <h3 style={{ fontSize: '0.9rem', textTransform: 'uppercase', margin: 0 }}>Mission_Logs</h3>
+          <span style={{ fontSize: '0.7rem', color: 'var(--danger)' }}>ENCRYPTED_STREAM_ACTIVE</span>
+        </div>
+        <div className="terminal" ref={terminalRef} style={{ flex: 1, minHeight: '200px', borderColor: 'var(--danger-glow)', background: '#080000' }}>
+          {output || 'Awaiting reconnaissance data to initiate exploit vectors...'}
+        </div>
       </div>
     </div>
   );

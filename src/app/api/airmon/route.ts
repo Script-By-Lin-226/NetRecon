@@ -4,7 +4,8 @@ import os from 'os';
 
 export async function POST(req: Request) {
   try {
-    const { action, interfaceName } = await req.json();
+    const body = await req.json();
+    const { action, interfaceName, targetBssid, clientMac } = body;
 
     if (!action) {
       return NextResponse.json({ error: 'Action is required' }, { status: 400 });
@@ -23,12 +24,17 @@ export async function POST(req: Request) {
           if (action === 'scan_wifi') {
             cmd = 'airodump-ng';
             if (interfaceName) args.push(interfaceName);
+          } else if (action === 'deauth') {
+            cmd = 'aireplay-ng';
+            args = ['--deauth', '0', '-a', targetBssid];
+            if (clientMac) args.push('-c', clientMac);
+            if (interfaceName) args.push(interfaceName);
           } else {
             args = [action];
             if (interfaceName) args.push(interfaceName);
           }
 
-          const airProcess = spawn(cmd, args);
+          const airProcess = spawn('sudo', [cmd, ...args]);
           
           controller.enqueue(encoder.encode(`Running: ${cmd} ${args.join(' ')}\n\n`));
 

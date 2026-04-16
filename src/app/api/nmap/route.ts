@@ -30,6 +30,9 @@ export async function POST(req: Request) {
       case 'ping':
         nmapArgs = ['-sn', target]; // Ping sweep
         break;
+      case 'vuln':
+        nmapArgs = ['-sV', '--script', 'vuln', target]; // Vulnerability scan
+        break;
       default:
         nmapArgs = [target];
     }
@@ -40,7 +43,7 @@ export async function POST(req: Request) {
     const stream = new ReadableStream({
       async start(controller) {
         try {
-          const nmapProcess = spawn('nmap', nmapArgs);
+          const nmapProcess = spawn('sudo', ['nmap', ...nmapArgs]);
           
           controller.enqueue(encoder.encode(`Starting Nmap scan on ${target}...\n`));
           controller.enqueue(encoder.encode(`Command: nmap ${nmapArgs.join(' ')}\n\n`));
@@ -62,10 +65,20 @@ export async function POST(req: Request) {
             controller.enqueue(encoder.encode(`\nError starting nmap (is it installed?): ${err.message}\n`));
             controller.close();
           });
+
+          // Cleanup: Kill the process if the client cancels the stream
+          return () => {
+            if (nmapProcess) {
+               nmapProcess.kill('SIGTERM');
+            }
+          };
         } catch (err: any) {
           controller.enqueue(encoder.encode(`Fatal Error: ${err.message}`));
           controller.close();
         }
+      },
+      cancel() {
+        // Handle explicit client cancellation
       }
     });
 
