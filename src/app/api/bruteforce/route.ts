@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { spawn } from 'child_process';
+import { getCommand } from '@/lib/os-utils';
 
 export async function POST(req: Request) {
   try {
@@ -13,39 +14,66 @@ export async function POST(req: Request) {
     
     const stream = new ReadableStream({
       async start(controller) {
+        let isActive = true;
+
+        const safeEnqueue = (msg: string) => {
+          if (isActive) {
+            try {
+              controller.enqueue(encoder.encode(msg));
+            } catch (e) {
+              isActive = false;
+            }
+          }
+        };
+
+        const safeClose = () => {
+          if (isActive) {
+            isActive = false;
+            try {
+              controller.close();
+            } catch (e) {}
+          }
+        };
+
         try {
           // hydra -l <user> -P <passlist> <target> <protocol>
           // Using a common wordlist location if not provided
           const passlist = wordlist || '/usr/share/wordlists/rockyou.txt';
-          const args = ['-l', username, '-P', passlist, target, protocol];
+          const hydraArgs = ['-l', username, '-P', passlist, target, protocol];
           
-          const proc = spawn('sudo', ['hydra', ...args]);
+          const { cmd, args } = getCommand('hydra', hydraArgs);
+          const proc = spawn(cmd, args);
           
-          controller.enqueue(encoder.encode(`[BRUTE] Starting Hydra on ${target} (${protocol})...\n`));
-          controller.enqueue(encoder.encode(`[BRUTE] Using username: ${username}\n`));
-          controller.enqueue(encoder.encode(`[BRUTE] wordlist: ${passlist}\n\n`));
+          safeEnqueue(`[BRUTE] Starting Hydra on ${target} (${protocol})...\n`);
+          safeEnqueue(`[BRUTE] Using username: ${username}\n`);
+          safeEnqueue(`[BRUTE] wordlist: ${passlist}\n\n`);
 
           proc.stdout.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           proc.stderr.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           proc.on('close', (code) => {
-            controller.enqueue(encoder.encode(`\n[BRUTE] Execution finished (Code: ${code})\n`));
-            controller.close();
+            safeEnqueue(`\n[BRUTE] Execution finished (Code: ${code})\n`);
+            safeClose();
           });
           
           proc.on('error', (err) => {
-            controller.enqueue(encoder.encode(`\nError starting Hydra: ${err.message}. Is it installed?\n`));
-            controller.close();
+            safeEnqueue(`\nError starting Hydra: ${err.message}. Is it installed?\n`);
+            safeClose();
           });
 
+          return () => {
+            if (proc) proc.kill('SIGTERM');
+            safeClose();
+          };
+
         } catch (err: any) {
-          controller.enqueue(encoder.encode(`Fatal Error: ${err.message}`));
-          controller.close();
+          safeEnqueue(`Fatal Error: ${err.message}`);
+          safeClose();
         }
       }
     });

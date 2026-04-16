@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { spawn } from 'child_process';
 import os from 'os';
+import { getCommand } from '@/lib/os-utils';
 
 export async function POST(req: Request) {
   try {
@@ -15,50 +16,75 @@ export async function POST(req: Request) {
     
     const stream = new ReadableStream({
       async start(controller) {
-        try {
-          // Proceed directly with native execution assuming a Linux environment as requested by user.
+        let isActive = true;
 
-          let cmd = 'airmon-ng';
-          let args: string[] = [];
+        const safeEnqueue = (msg: string) => {
+          if (isActive) {
+            try {
+              controller.enqueue(encoder.encode(msg));
+            } catch (e) {
+              isActive = false;
+            }
+          }
+        };
+
+        const safeClose = () => {
+          if (isActive) {
+            isActive = false;
+            try {
+              controller.close();
+            } catch (e) {}
+          }
+        };
+
+        try {
+          let toolCmd = 'airmon-ng';
+          let toolArgs: string[] = [];
           
           if (action === 'scan_wifi') {
-            cmd = 'airodump-ng';
-            if (interfaceName) args.push(interfaceName);
+            toolCmd = 'airodump-ng';
+            if (interfaceName) toolArgs.push(interfaceName);
           } else if (action === 'deauth') {
-            cmd = 'aireplay-ng';
-            args = ['--deauth', '0', '-a', targetBssid];
-            if (clientMac) args.push('-c', clientMac);
-            if (interfaceName) args.push(interfaceName);
+            toolCmd = 'aireplay-ng';
+            toolArgs = ['--deauth', '0', '-a', targetBssid];
+            if (clientMac) toolArgs.push('-c', clientMac);
+            if (interfaceName) toolArgs.push(interfaceName);
           } else {
-            args = [action];
-            if (interfaceName) args.push(interfaceName);
+            toolArgs = [action];
+            if (interfaceName) toolArgs.push(interfaceName);
           }
 
-          const airProcess = spawn('sudo', [cmd, ...args]);
+          const { cmd, args } = getCommand(toolCmd, toolArgs);
+          const airProcess = spawn(cmd, args);
           
-          controller.enqueue(encoder.encode(`Running: ${cmd} ${args.join(' ')}\n\n`));
+          safeEnqueue(`Running: ${cmd} ${args.join(' ')}\n\n`);
 
           airProcess.stdout.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           airProcess.stderr.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           airProcess.on('close', (code) => {
-            controller.enqueue(encoder.encode(`\nProcess exited with code ${code}\n`));
-            controller.close();
+            safeEnqueue(`\nProcess exited with code ${code}\n`);
+            safeClose();
           });
           
           airProcess.on('error', (err) => {
-            controller.enqueue(encoder.encode(`\nError starting airmon-ng. Ensure aircrack-ng suite is installed: ${err.message}\n`));
-            controller.close();
+            safeEnqueue(`\nError starting airmon-ng. Ensure aircrack-ng suite is installed: ${err.message}\n`);
+            safeClose();
           });
 
+          return () => {
+            if (airProcess) airProcess.kill('SIGTERM');
+            safeClose();
+          };
+
         } catch (err: any) {
-          controller.enqueue(encoder.encode(`Fatal Error: ${err.message}`));
-          controller.close();
+          safeEnqueue(`Fatal Error: ${err.message}`);
+          safeClose();
         }
       }
     });

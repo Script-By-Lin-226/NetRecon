@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { spawn } from 'child_process';
+import { getCommand, getShellPrompt } from '@/lib/os-utils';
 
 export async function POST(req: Request) {
   try {
@@ -19,42 +20,69 @@ export async function POST(req: Request) {
     
     const stream = new ReadableStream({
       async start(controller) {
+        let isActive = true;
+
+        const safeEnqueue = (msg: string) => {
+          if (isActive) {
+            try {
+              controller.enqueue(encoder.encode(msg));
+            } catch (e) {
+              isActive = false;
+            }
+          }
+        };
+
+        const safeClose = () => {
+          if (isActive) {
+            isActive = false;
+            try {
+              controller.close();
+            } catch (e) {}
+          }
+        };
+
         try {
           // Using regular nmap ping sweep for network discovery.
           // This avoids needing root or raw socket privileges required by arp-scan if not configured,
           // but works similarly natively on Linux by sending ICMP and ARP requests.
-          let args: string[] = ['-sn', subnet];
+          let nmapArgs: string[] = ['-sn', subnet];
           
           if (interfaceName) {
-            args.push('-e', interfaceName);
+            nmapArgs.push('-e', interfaceName);
           }
 
-          const nmapProcess = spawn('nmap', args);
+          const { cmd, args } = getCommand('nmap', nmapArgs);
+          const nmapProcess = spawn(cmd, args);
           
-          controller.enqueue(encoder.encode(`root@recon:~# nmap ${args.join(' ')}\n\n`));
-          controller.enqueue(encoder.encode(`[+] Initiating host discovery sweep on ${subnet}...\n`));
+          safeEnqueue(`${getShellPrompt()} ${cmd} ${args.join(' ')}\n\n`);
+          safeEnqueue(`[+] Initiating host discovery sweep on ${subnet}...\n`);
 
           nmapProcess.stdout.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           nmapProcess.stderr.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           nmapProcess.on('close', (code) => {
-            controller.enqueue(encoder.encode(`\n[+] Discovery complete. Process exited with code ${code}\n`));
-            controller.close();
+            safeEnqueue(`\n[+] Discovery complete. Process exited with code ${code}\n`);
+            safeClose();
           });
           
           nmapProcess.on('error', (err) => {
-            controller.enqueue(encoder.encode(`\n[!] Transport error. Make sure nmap is installed: ${err.message}\n`));
-            controller.close();
+            safeEnqueue(`\n[!] Transport error. Make sure nmap is installed: ${err.message}\n`);
+            safeClose();
           });
 
+          return () => {
+             if (nmapProcess) nmapProcess.kill('SIGTERM');
+             safeClose();
+          };
+
         } catch (err: any) {
-          controller.enqueue(encoder.encode(`Fatal Error: ${err.message}`));
-          controller.close();
+          safeEnqueue(`Fatal Error: ${err.message}`);
+          safeClose();
         }
       }
     });

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { spawn } from 'child_process';
+import { getCommand } from '@/lib/os-utils';
 
 const activeScans = new Map<string, string>(); // Keep track of latest output just for demo, though Streaming is better.
 
@@ -42,28 +43,50 @@ export async function POST(req: Request) {
     
     const stream = new ReadableStream({
       async start(controller) {
+        let isActive = true;
+
+        const safeEnqueue = (msg: string) => {
+          if (isActive) {
+            try {
+              controller.enqueue(encoder.encode(msg));
+            } catch (e) {
+              isActive = false;
+            }
+          }
+        };
+
+        const safeClose = () => {
+          if (isActive) {
+            isActive = false;
+            try {
+              controller.close();
+            } catch (e) {}
+          }
+        };
+
         try {
-          const nmapProcess = spawn('sudo', ['nmap', ...nmapArgs]);
+          const { cmd, args } = getCommand('nmap', nmapArgs);
+          const nmapProcess = spawn(cmd, args);
           
-          controller.enqueue(encoder.encode(`Starting Nmap scan on ${target}...\n`));
-          controller.enqueue(encoder.encode(`Command: nmap ${nmapArgs.join(' ')}\n\n`));
+          safeEnqueue(`Starting Nmap scan on ${target}...\n`);
+          safeEnqueue(`Command: ${cmd} ${args.join(' ')}\n\n`);
 
           nmapProcess.stdout.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           nmapProcess.stderr.on('data', (data) => {
-            controller.enqueue(encoder.encode(`ERROR: ${data.toString()}`));
+            safeEnqueue(`ERROR: ${data.toString()}`);
           });
 
           nmapProcess.on('close', (code) => {
-            controller.enqueue(encoder.encode(`\nScan process exited with code ${code}\n`));
-            controller.close();
+            safeEnqueue(`\nScan process exited with code ${code}\n`);
+            safeClose();
           });
           
           nmapProcess.on('error', (err) => {
-            controller.enqueue(encoder.encode(`\nError starting nmap (is it installed?): ${err.message}\n`));
-            controller.close();
+            safeEnqueue(`\nError starting nmap (is it installed?): ${err.message}\n`);
+            safeClose();
           });
 
           // Cleanup: Kill the process if the client cancels the stream
@@ -71,10 +94,11 @@ export async function POST(req: Request) {
             if (nmapProcess) {
                nmapProcess.kill('SIGTERM');
             }
+            safeClose();
           };
         } catch (err: any) {
-          controller.enqueue(encoder.encode(`Fatal Error: ${err.message}`));
-          controller.close();
+          safeEnqueue(`Fatal Error: ${err.message}`);
+          safeClose();
         }
       },
       cancel() {

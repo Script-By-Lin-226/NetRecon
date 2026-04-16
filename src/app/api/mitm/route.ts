@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { spawn } from 'child_process';
+import { getCommand, getOS } from '@/lib/os-utils';
 
 export async function POST(req: Request) {
   try {
@@ -13,41 +14,70 @@ export async function POST(req: Request) {
     
     const stream = new ReadableStream({
       async start(controller) {
+        let isActive = true;
+
+        const safeEnqueue = (msg: string) => {
+          if (isActive) {
+            try {
+              controller.enqueue(encoder.encode(msg));
+            } catch (e) {
+              isActive = false;
+            }
+          }
+        };
+
+        const safeClose = () => {
+          if (isActive) {
+            isActive = false;
+            try {
+              controller.close();
+            } catch (e) {}
+          }
+        };
+
         try {
           // arpspoof -i <interface> -t <target> <gateway>
           // Note: This usually needs IP forwarding enabled on the host system.
-          const args = ['-i', interfaceName, '-t', target, gateway];
+          const arpspoofArgs = ['-i', interfaceName, '-t', target, gateway];
           
-          const proc = spawn('sudo', ['arpspoof', ...args]);
+          const { cmd, args } = getCommand('arpspoof', arpspoofArgs);
+          const proc = spawn(cmd, args);
           
-          controller.enqueue(encoder.encode(`[MITM] Starting ARP Spoofing...\n`));
-          controller.enqueue(encoder.encode(`[MITM] Interface: ${interfaceName}\n`));
-          controller.enqueue(encoder.encode(`[MITM] Poising target ${target} to believe we are ${gateway}\n\n`));
+          safeEnqueue(`[MITM] Starting ARP Spoofing...\n`);
+          safeEnqueue(`[MITM] Interface: ${interfaceName}\n`);
+          safeEnqueue(`[MITM] Poising target ${target} to believe we are ${gateway}\n\n`);
 
           // Also enable IP forwarding automatically for convenience if sudo is allowed
-          spawn('sudo', ['sysctl', '-w', 'net.ipv4.ip_forward=1']);
+          if (getOS() !== 'windows') {
+            spawn('sudo', ['sysctl', '-w', 'net.ipv4.ip_forward=1']);
+          }
 
           proc.stdout.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           proc.stderr.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           proc.on('close', (code) => {
-            controller.enqueue(encoder.encode(`\n[MITM] Process stopped (Code: ${code})\n`));
-            controller.close();
+            safeEnqueue(`\n[MITM] Process stopped (Code: ${code})\n`);
+            safeClose();
           });
           
           proc.on('error', (err) => {
-            controller.enqueue(encoder.encode(`\nError starting arpspoof: ${err.message}. Is dsniff installed?\n`));
-            controller.close();
+            safeEnqueue(`\nError starting arpspoof: ${err.message}. Is dsniff installed?\n`);
+            safeClose();
           });
 
+          return () => {
+            if (proc) proc.kill('SIGTERM');
+            safeClose();
+          };
+
         } catch (err: any) {
-          controller.enqueue(encoder.encode(`Fatal Error: ${err.message}`));
-          controller.close();
+          safeEnqueue(`Fatal Error: ${err.message}`);
+          safeClose();
         }
       }
     });

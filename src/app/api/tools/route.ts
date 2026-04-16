@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { spawn } from 'child_process';
 import dns from 'dns/promises';
+import { getCommand, getShellPrompt } from '@/lib/os-utils';
 
 export async function POST(req: Request) {
   try {
@@ -29,46 +30,72 @@ export async function POST(req: Request) {
     
     const stream = new ReadableStream({
       async start(controller) {
+        let isActive = true;
+
+        const safeEnqueue = (msg: string) => {
+          if (isActive) {
+            try {
+              controller.enqueue(encoder.encode(msg));
+            } catch (e) {
+              isActive = false;
+            }
+          }
+        };
+
+        const safeClose = () => {
+          if (isActive) {
+            isActive = false;
+            try {
+              controller.close();
+            } catch (e) {}
+          }
+        };
+
         try {
-          let cmd = '';
-          let args: string[] = [];
+          let toolCmd = '';
+          let toolArgs: string[] = [];
 
           if (action === 'ping') {
-            cmd = 'ping';
-            args = ['-c', '4', target]; // 4 packets
+            toolCmd = 'ping';
+            toolArgs = ['-c', '4', target]; // 4 packets
           } else if (action === 'traceroute') {
-            cmd = 'traceroute';
-            args = [target];
+            toolCmd = 'traceroute';
+            toolArgs = [target];
           } else {
-             controller.close();
+             safeClose();
              return;
           }
 
+          const { cmd, args } = getCommand(toolCmd, toolArgs);
           const proc = spawn(cmd, args);
           
-          controller.enqueue(encoder.encode(`root@recon:~# ${cmd} ${args.join(' ')}\n\n`));
+          safeEnqueue(`${getShellPrompt()} ${cmd} ${args.join(' ')}\n\n`);
 
           proc.stdout.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           proc.stderr.on('data', (data) => {
-            controller.enqueue(encoder.encode(data.toString()));
+            safeEnqueue(data.toString());
           });
 
           proc.on('close', (code) => {
-            controller.enqueue(encoder.encode(`\n[Process Exited: ${code}]\n`));
-            controller.close();
+            safeEnqueue(`\n[Process Exited: ${code}]\n`);
+            safeClose();
           });
           
           proc.on('error', (err) => {
-            controller.enqueue(encoder.encode(`\n[Error]: ${err.message}\n`));
-            controller.close();
+            safeEnqueue(`\n[Error]: ${err.message}\n`);
+            safeClose();
           });
 
+          return () => {
+            if (proc) proc.kill('SIGTERM');
+            safeClose();
+          };
         } catch (err: any) {
-          controller.enqueue(encoder.encode(`Fatal Error: ${err.message}`));
-          controller.close();
+          safeEnqueue(`Fatal Error: ${err.message}`);
+          safeClose();
         }
       }
     });

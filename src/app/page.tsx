@@ -6,6 +6,14 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'tools' | 'discovery' | 'nmap' | 'wifi' | 'wireshark' | 'exploit'>('dashboard');
+  const [systemInfo, setSystemInfo] = useState<{os: string, prompt: string, hostname: string} | null>(null);
+
+  useEffect(() => {
+    fetch('/api/system')
+      .then(res => res.json())
+      .then(data => setSystemInfo(data))
+      .catch(err => console.error("Failed to fetch system info", err));
+  }, []);
   
   return (
     <div className="container" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -17,8 +25,10 @@ export default function App() {
           </h1>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <span className="badge-active"></span>
-          <span style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>SYS: SEC_OPS_ACTIVE</span>
+          <span className="badge-active" style={{ background: systemInfo?.os === 'windows' ? '#00adef' : (systemInfo?.os === 'macos' ? '#ffffff' : 'var(--accent-primary)') }}></span>
+          <span style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
+            SYS: {systemInfo?.os?.toUpperCase() || 'UNKNOWN'}_SEC_OPS_ACTIVE
+          </span>
         </div>
       </header>
 
@@ -79,13 +89,13 @@ export default function App() {
 
         {/* Main Content Area */}
           <div style={{ flex: 1, padding: '2rem', display: 'flex', flexDirection: 'column', overflow: 'auto', position: 'relative' }}>
-             {activeTab === 'dashboard' && <DashboardView />}
-             {activeTab === 'tools' && <NetworkTools />}
-             {activeTab === 'discovery' && <DiscoveryScanner />}
-             {activeTab === 'nmap' && <NmapScanner />}
-             {activeTab === 'wifi' && <WifiMonitor />}
-             {activeTab === 'wireshark' && <WiresharkMonitor />}
-             {activeTab === 'exploit' && <ExploitationLab />}
+             {activeTab === 'dashboard' && <DashboardView systemInfo={systemInfo} />}
+             {activeTab === 'tools' && <NetworkTools systemInfo={systemInfo} />}
+             {activeTab === 'discovery' && <DiscoveryScanner systemInfo={systemInfo} />}
+             {activeTab === 'nmap' && <NmapScanner systemInfo={systemInfo} />}
+             {activeTab === 'wifi' && <WifiMonitor systemInfo={systemInfo} />}
+             {activeTab === 'wireshark' && <WiresharkMonitor systemInfo={systemInfo} />}
+             {activeTab === 'exploit' && <ExploitationLab systemInfo={systemInfo} />}
           </div>
       </div>
     </div>
@@ -95,7 +105,7 @@ export default function App() {
 // ==============
 // Dashboard Visualization
 // ==============
-function DashboardView() {
+function DashboardView({ systemInfo }: { systemInfo: any }) {
   const [data, setData] = useState<any[]>([]);
 
   useEffect(() => {
@@ -140,7 +150,9 @@ function DashboardView() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>root@recon:~# ./status_and_metrics</h2>
+      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>
+        {systemInfo?.prompt || 'root@recon:~#'} ./status_and_metrics
+      </h2>
       
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
         <div className="glass-panel" style={{ padding: '1.5rem', borderLeft: '4px solid var(--accent-primary)' }}>
@@ -182,7 +194,7 @@ function DashboardView() {
 // ==============
 // Ping / Trace / DNS Tools
 // ==============
-function NetworkTools() {
+function NetworkTools({ systemInfo }: { systemInfo: any }) {
   const [target, setTarget] = useState('8.8.8.8');
   const [action, setAction] = useState('ping');
   const [output, setOutput] = useState('');
@@ -228,7 +240,9 @@ function NetworkTools() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>root@recon:~# net_toolkit</h2>
+      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>
+        {systemInfo?.prompt || 'root@recon:~#'} net_toolkit
+      </h2>
       
       <div className="glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -270,7 +284,7 @@ function NetworkTools() {
 // ==============
 // Discovery Scanner (IP Checker)
 // ==============
-function DiscoveryScanner() {
+function DiscoveryScanner({ systemInfo }: { systemInfo: any }) {
   const [subnet, setSubnet] = useState('192.168.1.0/24');
   const [interfaceName, setInterfaceName] = useState('');
   const [output, setOutput] = useState('');
@@ -319,7 +333,9 @@ function DiscoveryScanner() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>root@recon:~# ip_checker</h2>
+      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>
+        {systemInfo?.prompt || 'root@recon:~#'} ip_checker
+      </h2>
       <div className="glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: '200px' }}>
@@ -354,7 +370,7 @@ function DiscoveryScanner() {
 // ==============
 // Nmap Scanner
 // ==============
-function NmapScanner() {
+function NmapScanner({ systemInfo }: { systemInfo: any }) {
   const [target, setTarget] = useState('127.0.0.1');
   const [scanType, setScanType] = useState('quick');
   const [output, setOutput] = useState('');
@@ -393,7 +409,9 @@ function NmapScanner() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>root@recon:~# port_scanner</h2>
+      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>
+        {systemInfo?.prompt || 'root@recon:~#'} port_scanner
+      </h2>
       <div className="glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: '200px' }}>
@@ -428,8 +446,11 @@ function NmapScanner() {
 // ==============
 // Wifi Monitor
 // ==============
-function WifiMonitor() {
-  const [interfaceName, setInterfaceName] = useState('wlan0');
+function WifiMonitor({ systemInfo }: { systemInfo: any }) {
+  const [interfaceName, setInterfaceName] = useState(
+    systemInfo?.os === 'windows' ? 'Wi-Fi' : 
+    (systemInfo?.os === 'macos' ? 'en0' : 'wlan0')
+  );
   const [targetBssid, setTargetBssid] = useState('');
   const [clientMac, setClientMac] = useState('');
   const [output, setOutput] = useState('');
@@ -468,8 +489,10 @@ function WifiMonitor() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', display: 'flex', justifyContent: 'space-between', textTransform: 'uppercase' }}>
-        <span>root@recon:~# wifi_scanner_and_monitor</span>
-        <span style={{ fontSize: '0.875rem', background: 'var(--bg-tertiary)', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid var(--accent-primary)', textTransform: 'none' }}>UID 0 [root] Required</span>
+        <span>{systemInfo?.prompt || 'root@recon:~#'} wifi_scanner_and_monitor</span>
+        <span style={{ fontSize: '0.875rem', background: 'var(--bg-tertiary)', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid var(--accent-primary)', textTransform: 'none' }}>
+          {systemInfo?.os === 'windows' ? 'Admin Privileges Required' : 'UID 0 [root] Required'}
+        </span>
       </h2>
       <div className="glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -523,8 +546,8 @@ function WifiMonitor() {
 // ==============
 // Wireshark Monitor (TShark)
 // ==============
-function WiresharkMonitor() {
-  const [interfaceName, setInterfaceName] = useState('eth0');
+function WiresharkMonitor({ systemInfo }: { systemInfo: any }) {
+  const [interfaceName, setInterfaceName] = useState(systemInfo?.os === 'windows' ? 'Wi-Fi' : 'eth0');
   const [filter, setFilter] = useState('tcp port 80 or icmp');
   const [output, setOutput] = useState('');
   const [running, setRunning] = useState(false);
@@ -560,7 +583,9 @@ function WiresharkMonitor() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>root@recon:~# wireshark_monitor</h2>
+      <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', textTransform: 'uppercase' }}>
+        {systemInfo?.prompt || 'root@recon:~#'} wireshark_monitor
+      </h2>
       <div className="glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ width: '150px' }}>
@@ -590,7 +615,7 @@ function WiresharkMonitor() {
 // ==============
 // Exploitation Lab (MITM & Bruteforce)
 // ==============
-function ExploitationLab() {
+function ExploitationLab({ systemInfo }: { systemInfo: any }) {
   const [exploitMode, setExploitMode] = useState<'mitm' | 'bruteforce' | 'dos'>('mitm');
   const [output, setOutput] = useState('');
   const [running, setRunning] = useState(false);
@@ -600,7 +625,7 @@ function ExploitationLab() {
   // MITM State
   const [mitmTarget, setMitmTarget] = useState('');
   const [mitmGateway, setMitmGateway] = useState('');
-  const [mitmIface, setMitmIface] = useState('eth0');
+  const [mitmIface, setMitmIface] = useState(systemInfo?.os === 'windows' ? 'Wi-Fi' : 'eth0');
 
   // Brute State
   const [bruteTarget, setBruteTarget] = useState('');
@@ -661,7 +686,7 @@ function ExploitationLab() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--danger)', paddingBottom: '1rem' }}>
         <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', textTransform: 'uppercase', color: 'var(--danger)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <ShieldAlert size={28} /> EXPLOITATION_LAB // OFFENSIVE_OPS
+          <ShieldAlert size={28} /> EXPLOITATION_LAB // {systemInfo?.os?.toUpperCase() || 'SYS'}_OPS
         </h2>
         <div className="badge-active" style={{ background: 'var(--danger)', width: 'auto', padding: '0.25rem 0.75rem', height: 'auto', fontSize: '0.75rem' }}>
           MISSION_READY
@@ -763,7 +788,9 @@ function ExploitationLab() {
         )}
         
         <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-           <span style={{ fontSize: '0.7rem', color: '#555', fontFamily: 'JetBrains Mono' }}>SYS_UID: 0 // KALI_ENV: LOADED</span>
+           <span style={{ fontSize: '0.7rem', color: '#555', fontFamily: 'JetBrains Mono' }}>
+             SYS_PROMPT: {systemInfo?.prompt || '...'} // {systemInfo?.os?.toUpperCase() || 'SYS'}_ENV: LOADED
+           </span>
            {running ? (
              <button className="btn btn-danger" onClick={stopExploit} style={{ padding: '0.75rem 2rem' }}>
                 <XCircle size={18} /> ABORT_MISSION
